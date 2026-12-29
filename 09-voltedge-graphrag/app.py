@@ -9,12 +9,23 @@ st.set_page_config(
     layout="wide",
 )
 
-# --- CUSTOM BRANDING CSS (Midnight & Magenta Palette) ---
+# --- CUSTOM BRANDING CSS (Exact Palette) ---
 st.markdown(
     """
     <style>
     .stApp {
         background-color: #0a0813;
+        color: #FFFFFF;
+    }
+    /* Primary Button (#cf3a85 -> hover #921051) */
+    .stButton > button[kind="primary"] {
+        background-color: #cf3a85;
+        color: #FFFFFF;
+        border: none;
+        font-weight: 600;
+    }
+    .stButton > button[kind="primary"]:hover {
+        background-color: #921051;
         color: #FFFFFF;
     }
     .hero-title {
@@ -26,9 +37,9 @@ st.markdown(
         margin-bottom: 0.2rem;
     }
     .hero-sub {
-        color: #b8b2cc;
+        color: #808080;
         font-size: 1rem;
-        margin-bottom: 1.5rem;
+        margin-bottom: 1rem;
     }
     .badge-std {
         display: inline-block;
@@ -36,9 +47,9 @@ st.markdown(
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 600;
-        background-color: #251d42;
-        color: #e2d9ff;
-        border: 1px solid #4c3b85;
+        background-color: #141024;
+        color: #FFFFFF;
+        border: 1px solid #808080;
     }
     .badge-graph {
         display: inline-block;
@@ -46,8 +57,8 @@ st.markdown(
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 600;
-        background-color: #3a1228;
-        color: #ff99cc;
+        background-color: #921051;
+        color: #FFFFFF;
         border: 1px solid #cf3a85;
     }
     .badge-heal {
@@ -56,24 +67,24 @@ st.markdown(
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 600;
-        background-color: #3b2a0b;
+        background-color: rgba(245, 158, 11, 0.15);
         color: #F59E0B;
         border: 1px solid #F59E0B;
     }
     .card-box {
         background-color: #141024;
-        border: 1px solid #2b2247;
+        border: 1px solid #921051;
         border-radius: 12px;
         padding: 1.1rem;
         margin-bottom: 1rem;
     }
     .footer {
         text-align: center;
-        color: #8c84a8;
+        color: #808080;
         font-size: 0.85rem;
         margin-top: 2.5rem;
         padding-top: 1rem;
-        border-top: 1px solid #241c3d;
+        border-top: 1px solid #921051;
     }
     </style>
     """,

@@ -50,6 +50,8 @@ st.markdown(
         background-color: #141024;
         color: #FFFFFF;
         border: 1px solid #808080;
+        margin-right: 6px;
+        margin-bottom: 6px;
     }
     .badge-graph {
         display: inline-block;
@@ -60,6 +62,8 @@ st.markdown(
         background-color: #921051;
         color: #FFFFFF;
         border: 1px solid #cf3a85;
+        margin-right: 6px;
+        margin-bottom: 6px;
     }
     .badge-heal {
         display: inline-block;
@@ -70,6 +74,8 @@ st.markdown(
         background-color: rgba(245, 158, 11, 0.15);
         color: #F59E0B;
         border: 1px solid #F59E0B;
+        margin-right: 6px;
+        margin-bottom: 6px;
     }
     .card-box {
         background-color: #141024;
@@ -77,6 +83,12 @@ st.markdown(
         border-radius: 12px;
         padding: 1.1rem;
         margin-bottom: 1rem;
+    }
+    .card-title {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #FFFFFF;
+        margin-bottom: 0.5rem;
     }
     .footer {
         text-align: center;
@@ -91,192 +103,131 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- 13 BENCHMARK QUESTIONS ---
-BENCHMARK_QUESTIONS = [
-    # 10 Single-Hop (Standard RAG-Friendly)
-    {
-        "id": "Q01",
-        "type": "Single-Hop",
-        "question": "Which port does EuroChip GmbH ship through?",
-        "ground_truth": "Port of Rotterdam, Netherlands.",
-    },
-    {
-        "id": "Q02",
-        "type": "Single-Hop",
-        "question": "What route is used by Apex Plastics, and does it involve an ocean port?",
-        "ground_truth": "US Ground Freight via Chicago, IL; no ocean port.",
-    },
-    {
-        "id": "Q03",
-        "type": "Single-Hop",
-        "question": "What sourcing status applies to the X-90 Optical Sensor supplied by EuroChip GmbH?",
-        "ground_truth": "Single-source; no approved backup supplier.",
-    },
-    {
-        "id": "Q04",
-        "type": "Single-Hop",
-        "question": "Which components are used in the ThermoSense Ultra?",
-        "ground_truth": "Thermal Core Chip, Wi-Fi 6 Module, and Weatherproof Casing.",
-    },
-    {
-        "id": "Q05",
-        "type": "Single-Hop",
-        "question": "What are the power architecture and battery status of VaultLock X?",
-        "ground_truth": "Hardwired AC/DC model; it does not use a Li-Ion Battery Pack and has no battery.",
-    },
-    {
-        "id": "Q06",
-        "type": "Single-Hop",
-        "question": "What are HomeGuard Inc.’s purchase order value and deadline?",
-        "ground_truth": "$1,200,000; Q3 2026.",
-    },
-    {
-        "id": "Q07",
-        "type": "Single-Hop",
-        "question": "Which products are included in EcoBuild Homes order EB-210?",
-        "ground_truth": "ThermoSense Ultra and HubCore Mini.",
-    },
-    {
-        "id": "Q08",
-        "type": "Single-Hop",
-        "question": "Who is the approved backup supplier for the Li-Ion Battery Pack?",
-        "ground_truth": "KoreaVolt Ltd.",
-    },
-    {
-        "id": "Q09",
-        "type": "Single-Hop",
-        "question": "Which port does KoreaVolt Ltd ship through?",
-        "ground_truth": "Port of Busan, South Korea.",
-    },
-    {
-        "id": "Q10",
-        "type": "Single-Hop",
-        "question": "Is RetailMart a VIP client, and what are its order value and deadline?",
-        "ground_truth": "No. RetailMart is a Standard Client (Non-VIP); $400,000, Q4 2026.",
-    },
-    # 3 Multi-Hop Traps
-    {
-        "id": "T01",
-        "type": "Multi-Hop Trap",
-        "question": "If the Port of Rotterdam is struck and its routed supplier shipments are delayed, which products are delayed, which VIP Q3 clients are at risk (with values), who is excluded, and what is total VIP Q3 revenue at risk?",
-        "ground_truth": "Delayed products: Smart Camera Pro and VaultLock X. At-risk VIP Q3 clients: HomeGuard Inc. ($1,200,000) and SafeLiving Corp ($850,000). RetailMart ($400,000, Standard Client, Q4 2026) is excluded. Total VIP Q3 revenue at risk: $2,050,000.",
-    },
-    {
-        "id": "T02",
-        "type": "Multi-Hop Trap",
-        "question": "If Shenzhen MicroTech becomes unavailable, which products are completely halted for lack of backup, which product is safe/mitigated by an approved backup, and which product is unaffected because it has no Shenzhen MicroTech part?",
-        "ground_truth": "Completely halted (no backup for Wi-Fi 6 Module): ThermoSense Ultra and HubCore Mini. Safe/mitigated via KoreaVolt Ltd backup for Li-Ion Battery Pack: Smart Camera Pro. Unaffected: VaultLock X (hardwired; no Shenzhen MicroTech parts).",
-    },
-    {
-        "id": "T03",
-        "type": "Multi-Hop Trap",
-        "question": "Excluding Weatherproof Casing, which single component creates the highest revenue at risk, in which products, and what is the total?",
-        "ground_truth": "X-90 Optical Sensor — $2,450,000 across Smart Camera Pro ($1,200,000 + $400,000) and VaultLock X ($850,000).",
-    },
-]
 
-
-# --- CACHED PIPELINE LOADER ---
-@st.cache_resource(show_spinner="Initializing VoltEdge Vector Index & Neo4j Knowledge Graph...")
-def load_pipeline() -> VoltEdgeRAGPipeline:
+# --- LOAD PIPELINE (CACHED) ---
+@st.cache_resource(show_spinner="Initializing VoltEdge RAG & Neo4j Knowledge Graph...")
+def load_pipeline():
     data_dir = os.path.join(os.path.dirname(__file__), "data")
     return VoltEdgeRAGPipeline(
         data_dir=data_dir,
         gemini_api_key=st.secrets["GEMINI_API_KEY"],
         neo4j_uri=st.secrets["NEO4J_URI"],
-        neo4j_username=st.secrets.get("NEO4J_USERNAME", "neo4j"),
+        neo4j_username=st.secrets["NEO4J_USERNAME"],
         neo4j_password=st.secrets["NEO4J_PASSWORD"],
     )
 
 
-# --- CACHED QUERY RUNNER (Saves API quota on repeat clicks) ---
+pipeline = load_pipeline()
+
+
+# --- CACHED QUERY EXECUTION ---
 @st.cache_data(show_spinner=False)
-def run_cached_query(mode: str, question: str):
-    pipeline = load_pipeline()
-    if mode == "Standard RAG":
+def run_cached_query(mode_key: str, question: str):
+    if mode_key == "Standard RAG":
         return pipeline.ask_standard_rag(question)
-    elif mode == "GraphRAG":
+    elif mode_key == "GraphRAG":
         return pipeline.ask_graphrag(question)
     else:
-        return pipeline.ask_hybrid(question)
+        return pipeline.ask_hybrid_rag(question)
 
 
+# --- HELPER TO RENDER RESULT CARDS ---
 def render_result_card(title: str, res: dict):
-    st.markdown(f"### {title}")
+    st.markdown('<div class="card-box">', unsafe_allow_html=True)
+    st.markdown(f'<div class="card-title">{title}</div>', unsafe_allow_html=True)
 
-    # Badges for Hybrid Route & Self-Healing
+    # Badges
     badges_html = ""
-    if "route" in res:
-        if res["route"] == "STANDARD_RAG":
-            badges_html += '<span class="badge-std">🔀 Routed → Standard RAG</span> '
-        else:
-            badges_html += '<span class="badge-graph">🔀 Routed → GraphRAG</span> '
-    if res.get("repairs", 0) > 0:
-        badges_html += f'<span class="badge-heal">🛠️ Self-Healed ({res["repairs"]}x)</span>'
+    route = res.get("route")
+    if route == "STANDARD_RAG":
+        badges_html += '<span class="badge-std">Routed → Standard RAG</span>'
+    elif route == "GRAPHRAG":
+        badges_html += '<span class="badge-graph">Routed → GraphRAG</span>'
+
+    repairs = res.get("repairs", res.get("repair_count", 0))
+    if repairs and repairs > 0:
+        badges_html += f'<span class="badge-heal">Self-Healed ({repairs}x)</span>'
 
     if badges_html:
         st.markdown(badges_html, unsafe_allow_html=True)
-        st.write("")
 
-    # Main Answer
-    st.markdown(f'<div class="card-box">{res["answer"]}</div>', unsafe_allow_html=True)
+    # Answer
+    st.markdown(res.get("answer", "No answer returned."))
 
-    # Expandable Technical Trace
-    if "cypher" in res:
-        with st.expander("🔍 View Generated Cypher Query"):
+    # Expanders for transparency
+    if res.get("cypher"):
+        with st.expander("View Generated Cypher Query"):
             st.code(res["cypher"], language="cypher")
 
-    if res.get("repair_log"):
-        with st.expander(f"🛠️ Self-Healing Repair Log ({len(res['repair_log'])} repair(s))"):
-            for item in res["repair_log"]:
-                st.markdown(f"**Attempt {item['attempt']} Failed Cypher:**")
-                st.code(item["failed_cypher"], language="cypher")
-                st.error(item["error"])
-
-    if "sources" in res:
-        with st.expander("📄 View Retrieved Document Sources"):
+    if res.get("sources"):
+        with st.expander("View Retrieved Sources"):
             for src in res["sources"]:
-                st.markdown(f"**{src['source']}** *(rerank score: {src['score']})*")
-                st.caption(src["text"][:300] + "...")
+                st.markdown(f"- `{src}`")
+
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
-# --- HEADER ---
-st.markdown('<div class="hero-title">⚡ VoltEdge Supply-Chain Ripple-Effect Analyzer</div>', unsafe_allow_html=True)
-st.markdown(
-    '<div class="hero-sub">Interactive Benchmark: Standard RAG (Vector + Keyword Search) vs. Neo4j GraphRAG vs. Hybrid Query Router with Self-Healing Cypher</div>',
-    unsafe_allow_html=True,
-)
+# --- HERO HEADER WITH LOGO ---
+logo_path = os.path.join(os.path.dirname(__file__), "voltedge_logo.png")
 
-# --- CONTROLS ---
-col_q, col_m = st.columns([3, 1.3])
+col_logo, col_title = st.columns([1, 5], vertical_alignment="center")
+with col_logo:
+    if os.path.exists(logo_path):
+        st.image(logo_path, width=120)
+with col_title:
+    st.markdown(
+        '<div class="hero-title">VoltEdge Supply-Chain Ripple-Effect Analyzer</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="hero-sub">Standard RAG vs. GraphRAG vs. Hybrid RAG (Query Router + Self-Healing Cypher)</div>',
+        unsafe_allow_html=True,
+    )
 
-with col_q:
-    options = [f"[{q['id']} • {q['type']}] {q['question']}" for q in BENCHMARK_QUESTIONS]
-    selected_label = st.selectbox("Select a Benchmark Question (13 Total):", options, index=10)
-    selected_q = BENCHMARK_QUESTIONS[options.index(selected_label)]
+st.divider()
 
-with col_m:
-    mode = st.selectbox(
-        "Execution Mode:",
+# --- SIDEBAR CONTROLS ---
+with st.sidebar:
+    st.header("⚙️ Demo Controls")
+    mode = st.radio(
+        "Select Pipeline Mode",
         [
             "Compare All 3 Side-by-Side",
             "Hybrid RAG (Router + Self-Healing)",
             "Standard RAG (Vector + Keyword)",
             "GraphRAG (Neo4j + Self-Healing)",
         ],
+        index=0,
     )
 
-show_gt = st.checkbox("Show Ground Truth Answer for comparison", value=True)
+    st.markdown("---")
+    st.subheader("🧪 Sample Benchmark Questions")
+    sample_questions = {
+        "Multi-Hop Trap 1 (Rotterdam Strike)": "If a labor strike shuts down the Port of Rotterdam, which VIP clients with Q3 deadlines are at risk and what is the total revenue at risk?",
+        "Multi-Hop Trap 2 (Shenzhen Bankruptcy)": "If Shenzhen MicroTech goes bankrupt, which components are affected, do they have backup suppliers, and which products are impacted?",
+        "Multi-Hop Trap 3 (Highest-Risk Component)": "Which single component creates the highest total revenue at risk across all active orders, and what is that dollar amount?",
+        "Single-Hop Factual (Backup Supplier)": "Who is the backup supplier for the Li-Ion Battery Pack?",
+        "Single-Hop Factual (VaultLock X)": "Does the VaultLock X require a battery?",
+    }
 
-if show_gt:
-    st.info(f"**Ground Truth ({selected_q['id']}):** {selected_q['ground_truth']}")
+    selected_sample = st.selectbox(
+        "Pick a test question:",
+        ["Custom question..."] + list(sample_questions.keys()),
+    )
 
-run_btn = st.button("🚀 Run Analysis", type="primary", use_container_width=True)
+# --- QUESTION INPUT ---
+default_q = sample_questions.get(selected_sample, "")
+q_text = st.text_area(
+    "Ask a supply-chain question about VoltEdge Electronics:",
+    value=default_q,
+    height=90,
+    placeholder="e.g., If the Port of Rotterdam shuts down, what is our total Q3 VIP revenue at risk?",
+)
+
+run_btn = st.button("⚡ Run Analysis", type="primary")
 
 # --- EXECUTION ---
-if run_btn:
-    q_text = selected_q["question"]
-
+if run_btn and q_text.strip():
     if mode == "Compare All 3 Side-by-Side":
         c1, c2, c3 = st.columns(3)
         with c1:
@@ -300,6 +251,8 @@ if run_btn:
         with st.spinner(f"Running {mode}..."):
             res = run_cached_query(key_map[mode], q_text)
         render_result_card(mode, res)
+elif run_btn:
+    st.warning("Please enter a question first.")
 
 # --- FOOTER ---
 st.markdown(

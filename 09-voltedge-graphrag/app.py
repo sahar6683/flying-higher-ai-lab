@@ -1,6 +1,7 @@
 import os
 import html
 import streamlit as st
+from google import genai
 from rag_pipeline import VoltEdgeRAGPipeline
 
 # --- PAGE CONFIG ---
@@ -71,7 +72,7 @@ st.markdown(
         font-size: 0.98rem !important;
     }
 
-    /* Selected Question & Ground Truth Display (#1) */
+    /* Selected Question & Ground Truth Display */
     .selected-q-block {
         margin-top: 0.6rem;
         margin-bottom: 1rem;
@@ -133,7 +134,45 @@ st.markdown(
         margin-bottom: 8px;
     }
 
-    /* Result Title (#5: Bigger, no blue 1-2-3 icons) */
+    /* Verdict Badges */
+    .verdict-pass {
+        display: inline-block;
+        padding: 3px 11px;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        background-color: rgba(16, 185, 129, 0.16);
+        color: #10B981;
+        border: 1px solid #10B981;
+        margin-left: 10px;
+        vertical-align: middle;
+    }
+    .verdict-partial {
+        display: inline-block;
+        padding: 3px 11px;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        background-color: rgba(245, 158, 11, 0.16);
+        color: #F59E0B;
+        border: 1px solid #F59E0B;
+        margin-left: 10px;
+        vertical-align: middle;
+    }
+    .verdict-fail {
+        display: inline-block;
+        padding: 3px 11px;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        background-color: rgba(239, 68, 68, 0.16);
+        color: #EF4444;
+        border: 1px solid #EF4444;
+        margin-left: 10px;
+        vertical-align: middle;
+    }
+
+    /* Result Title */
     .card-title {
         font-size: 1.45rem;
         font-weight: 800;
@@ -142,7 +181,7 @@ st.markdown(
         margin-bottom: 0.5rem;
     }
 
-    /* Fix Expander Header Visibility When Opened or Hovered (#3 & #4) */
+    /* Fix Expander Header Visibility When Opened or Hovered */
     div[data-testid="stExpander"] {
         background-color: #141024 !important;
         border: 1px solid #921051 !important;
@@ -264,6 +303,44 @@ def run_cached_query(mode_key: str, question: str):
         return pipeline.ask_hybrid(question)
 
 
+# --- CACHED ANSWER GRADER ---
+@st.cache_data(show_spinner=False)
+def grade_retrieved_answer(question: str, ground_truth: str, answer: str) -> str:
+    try:
+        client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+        prompt = f"""You are a strict benchmark grader. Compare the Model Answer against the Ground Truth Answer for the given Question.
+Respond with ONLY ONE WORD:
+- PASS (if all key facts, entities, and numbers from the Ground Truth are accurately present)
+- PARTIAL (if some key facts are right, but an important detail, exclusion, year, or item is missing)
+- FAIL (if the answer is wrong, hallucinated, errors out, or claims the information is missing)
+
+Question: {question}
+Ground Truth: {ground_truth}
+Model Answer: {answer}
+
+Verdict (PASS, PARTIAL, or FAIL):"""
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+        )
+        verdict = (resp.text or "").strip().upper()
+        if "PASS" in verdict:
+            return "PASS"
+        elif "PARTIAL" in verdict:
+            return "PARTIAL"
+        return "FAIL"
+    except Exception:
+        return "FAIL"
+
+
+def get_verdict_badge(verdict: str) -> str:
+    if verdict == "PASS":
+        return '<span class="verdict-pass">✅ Correct</span>'
+    elif verdict == "PARTIAL":
+        return '<span class="verdict-partial">➖ Partial</span>'
+    return '<span class="verdict-fail">❌ Incorrect</span>'
+
+
 # --- HELPER TO BUILD VISUAL PIPELINE DIAGRAM ---
 def build_pipeline_diagram(mode_key: str, res: dict) -> str:
     route = res.get("route")
@@ -295,11 +372,18 @@ def build_pipeline_diagram(mode_key: str, res: dict) -> str:
     return f'<div class="pipe-container">{arrow.join(steps)}</div>'
 
 
-# --- HELPER TO RENDER RESULT CARDS (Removed empty rounded rectangle #2) ---
-def render_result_card(title: str, mode_key: str, res: dict):
-    st.markdown(f'<div class="card-title">{title}</div>', unsafe_allow_html=True)
+# --- HELPER TO RENDER RESULT CARDS ---
+def render_result_card(title: str, mode_key: str, res: dict, question: str, ground_truth: str):
+    answer_text = res.get("answer", "No answer returned.")
+    verdict = grade_retrieved_answer(question, ground_truth, answer_text)
+    verdict_badge = get_verdict_badge(verdict)
 
-    # Badges
+    st.markdown(
+        f'<div class="card-title">{title}{verdict_badge}</div>',
+        unsafe_allow_html=True,
+    )
+
+    # Routing / Self-Healing Badges
     badges_html = ""
     route = res.get("route")
     if route == "STANDARD_RAG":
@@ -315,7 +399,7 @@ def render_result_card(title: str, mode_key: str, res: dict):
         st.markdown(badges_html, unsafe_allow_html=True)
 
     # Answer
-    st.markdown(res.get("answer", "No answer returned."))
+    st.markdown(answer_text)
 
     # Collapsible 1: View Pipeline Diagram
     with st.expander("View Pipeline"):
@@ -370,39 +454,71 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 1. Pipeline Mode Dropdown
+# 1. Pipeline Mode Dropdown (Exact requested order)
 mode = st.selectbox(
     "Select Pipeline Mode",
     [
-        "Compare All 3 Side-by-Side",
-        "Hybrid RAG (Router + Self-Healing)",
-        "Standard RAG (Vector + Keyword)",
-        "GraphRAG (Neo4j + Self-Healing)",
+        "Standard RAG",
+        "GraphRAG",
+        "Hybrid RAG",
+        "Compare All 3",
     ],
     index=0,
 )
 
-# 2. Sample Benchmark Questions Dropdown + Ground Truth
+# 2. All 13 Sample Benchmark Questions (Exact Excel order: Q01–Q10, then T01–T03)
 sample_questions = {
-    "Multi-Hop Trap 1 (Rotterdam Strike)": {
-        "question": "If a labor strike shuts down the Port of Rotterdam, which VIP clients with Q3 deadlines are at risk and what is the total revenue at risk?",
-        "ground_truth": "HomeGuard Inc. ($1,200,000) and SafeLiving Corp ($850,000) — Total VIP Q3 revenue at risk: $2,050,000 (RetailMart is excluded: Standard Client, Q4 2026).",
+    "Q01 — EuroChip Shipping Port (Single-Hop)": {
+        "question": "Which port does EuroChip GmbH ship through?",
+        "ground_truth": "Port of Rotterdam, Netherlands.",
     },
-    "Multi-Hop Trap 2 (Shenzhen Bankruptcy)": {
-        "question": "If Shenzhen MicroTech goes bankrupt, which components are affected, do they have backup suppliers, and which products are impacted?",
-        "ground_truth": "Wi-Fi 6 Module (no backup) halts ThermoSense Ultra & HubCore Mini; Li-Ion Battery Pack (backup: KoreaVolt Ltd) mitigates Smart Camera Pro; VaultLock X is unaffected.",
+    "Q02 — Apex Plastics Route (Single-Hop)": {
+        "question": "What route is used by Apex Plastics, and does it involve an ocean port?",
+        "ground_truth": "US Ground Freight via Chicago, IL; no ocean port.",
     },
-    "Multi-Hop Trap 3 (Highest-Risk Component)": {
-        "question": "Which single component creates the highest total revenue at risk across all active orders, and what is that dollar amount?",
-        "ground_truth": "X-90 Optical Sensor — $2,450,000 across Smart Camera Pro ($1,200,000 + $400,000) and VaultLock X ($850,000).",
+    "Q03 — X-90 Optical Sensor Sourcing Status (Single-Hop)": {
+        "question": "What sourcing status applies to the X-90 Optical Sensor supplied by EuroChip GmbH?",
+        "ground_truth": "Single-source; no approved backup supplier.",
     },
-    "Single-Hop Factual (Backup Supplier)": {
-        "question": "Who is the backup supplier for the Li-Ion Battery Pack?",
+    "Q04 — ThermoSense Ultra Components (Single-Hop)": {
+        "question": "Which components are used in the ThermoSense Ultra?",
+        "ground_truth": "Thermal Core Chip, Wi-Fi 6 Module, and Weatherproof Casing.",
+    },
+    "Q05 — VaultLock X Power & Battery Status (Single-Hop)": {
+        "question": "What are the power architecture and battery status of VaultLock X?",
+        "ground_truth": "Hardwired AC/DC model; it does not use a Li-Ion Battery Pack and has no battery.",
+    },
+    "Q06 — HomeGuard Inc. PO Value & Deadline (Single-Hop)": {
+        "question": "What are HomeGuard Inc.’s purchase order value and deadline?",
+        "ground_truth": "$1,200,000; Q3 2026.",
+    },
+    "Q07 — EcoBuild Homes Order EB-210 (Single-Hop)": {
+        "question": "Which products are included in EcoBuild Homes order EB-210?",
+        "ground_truth": "ThermoSense Ultra and HubCore Mini.",
+    },
+    "Q08 — Li-Ion Battery Pack Backup Supplier (Single-Hop)": {
+        "question": "Who is the approved backup supplier for the Li-Ion Battery Pack?",
         "ground_truth": "KoreaVolt Ltd.",
     },
-    "Single-Hop Factual (VaultLock X)": {
-        "question": "Does the VaultLock X require a battery?",
-        "ground_truth": "No. VaultLock X is hardwired and does not require a battery.",
+    "Q09 — KoreaVolt Shipping Port (Single-Hop)": {
+        "question": "Which port does KoreaVolt Ltd ship through?",
+        "ground_truth": "Port of Busan, South Korea.",
+    },
+    "Q10 — RetailMart Tier, Value & Deadline (Single-Hop)": {
+        "question": "Is RetailMart a VIP client, and what are its order value and deadline?",
+        "ground_truth": "No. RetailMart is a Standard Client (Non-VIP); $400,000, Q4 2026.",
+    },
+    "T01 — Port of Rotterdam Strike (Multi-Hop Trap)": {
+        "question": "If the Port of Rotterdam is struck and its routed supplier shipments are delayed, which products are delayed, which VIP Q3 clients are at risk (with values), who is excluded, and what is total VIP Q3 revenue at risk?",
+        "ground_truth": "Delayed products: Smart Camera Pro and VaultLock X. At-risk VIP Q3 clients: HomeGuard Inc. ($1,200,000) and SafeLiving Corp ($850,000). RetailMart ($400,000, Standard Client, Q4 2026) is excluded. Total VIP Q3 revenue at risk: $2,050,000.",
+    },
+    "T02 — Shenzhen MicroTech Bankruptcy (Multi-Hop Trap)": {
+        "question": "If Shenzhen MicroTech becomes unavailable, which products are completely halted for lack of backup, which product is safe/mitigated by an approved backup, and which product is unaffected because it has no Shenzhen MicroTech part?",
+        "ground_truth": "Completely halted (no backup for Wi-Fi 6 Module): ThermoSense Ultra and HubCore Mini. Safe/mitigated via KoreaVolt Ltd backup for Li-Ion Battery Pack: Smart Camera Pro. Unaffected: VaultLock X (hardwired; no Shenzhen MicroTech parts).",
+    },
+    "T03 — Highest-Risk Component Revenue (Multi-Hop Trap)": {
+        "question": "Excluding Weatherproof Casing, which single component creates the highest revenue at risk, in which products, and what is the total?",
+        "ground_truth": "X-90 Optical Sensor — $2,450,000 across Smart Camera Pro ($1,200,000 + $400,000) and VaultLock X ($850,000).",
     },
 }
 
@@ -432,30 +548,24 @@ run_btn = st.button("⚡ Run Analysis", type="primary")
 
 # --- EXECUTION ---
 if run_btn:
-    if mode == "Compare All 3 Side-by-Side":
+    if mode == "Compare All 3":
         c1, c2, c3 = st.columns(3)
         with c1:
             with st.spinner("Running Standard RAG..."):
                 res_std = run_cached_query("Standard RAG", q_text)
-            render_result_card("Standard RAG", "Standard RAG", res_std)
+            render_result_card("Standard RAG", "Standard RAG", res_std, q_text, gt_text)
         with c2:
             with st.spinner("Running GraphRAG..."):
                 res_graph = run_cached_query("GraphRAG", q_text)
-            render_result_card("GraphRAG", "GraphRAG", res_graph)
+            render_result_card("GraphRAG", "GraphRAG", res_graph, q_text, gt_text)
         with c3:
             with st.spinner("Running Hybrid RAG..."):
                 res_hyb = run_cached_query("Hybrid RAG", q_text)
-            render_result_card("Hybrid RAG", "Hybrid RAG", res_hyb)
+            render_result_card("Hybrid RAG", "Hybrid RAG", res_hyb, q_text, gt_text)
     else:
-        key_map = {
-            "Standard RAG (Vector + Keyword)": "Standard RAG",
-            "GraphRAG (Neo4j + Self-Healing)": "GraphRAG",
-            "Hybrid RAG (Router + Self-Healing)": "Hybrid RAG",
-        }
-        mode_key = key_map[mode]
         with st.spinner(f"Running {mode}..."):
-            res = run_cached_query(mode_key, q_text)
-        render_result_card(mode, mode_key, res)
+            res = run_cached_query(mode, q_text)
+        render_result_card(mode, mode, res, q_text, gt_text)
 
 # --- FOOTER ---
 st.markdown(

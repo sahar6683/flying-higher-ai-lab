@@ -17,14 +17,20 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    /* Hide sidebar completely */
-    [data-testid="stSidebar"], [data-testid="collapsedControl"] {
+    /* Hide sidebar and top white Streamlit header bar completely */
+    [data-testid="stSidebar"], [data-testid="collapsedControl"], header[data-testid="stHeader"] {
         display: none !important;
     }
 
     .stApp {
         background-color: #0a0813;
         color: #FFFFFF;
+    }
+
+    /* Reduce top/bottom page padding */
+    .block-container {
+        padding-top: 1.1rem !important;
+        padding-bottom: 1.5rem !important;
     }
 
     /* Primary Button: Bigger & Bold (#cf3a85 -> hover #921051) */
@@ -59,13 +65,31 @@ st.markdown(
         border-color: #FFFFFF;
     }
 
+    /* Running status badge beside buttons */
+    .running-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #cf3a85;
+        font-weight: 700;
+        font-size: 1.05rem;
+        padding-top: 0.75rem;
+    }
+
+    /* Tight custom divider */
+    .tight-divider {
+        border: none;
+        border-top: 1px solid #921051;
+        margin: 0.35rem 0 0.65rem 0;
+    }
+
     /* Hero Title (Solid Main Focus Pink, no gradient) */
     .hero-title {
         font-size: 2.2rem;
         font-weight: 800;
         color: #cf3a85;
-        margin-bottom: 0.25rem;
-        line-height: 1.2;
+        margin-bottom: 0.15rem;
+        line-height: 1.15;
     }
 
     /* Hero Subtitle (White, bold, slightly bigger) */
@@ -73,7 +97,7 @@ st.markdown(
         color: #FFFFFF;
         font-weight: 700;
         font-size: 1.15rem;
-        margin-bottom: 0.8rem;
+        margin-bottom: 0.1rem;
     }
 
     /* Main Question Section Label (Bigger, white, bold) */
@@ -81,8 +105,8 @@ st.markdown(
         font-size: 1.3rem;
         font-weight: 700;
         color: #FFFFFF;
-        margin-top: 0.5rem;
-        margin-bottom: 0.75rem;
+        margin-top: 0.1rem;
+        margin-bottom: 0.55rem;
     }
 
     /* Make selectbox labels white & readable */
@@ -94,15 +118,15 @@ st.markdown(
 
     /* Selected Question & Ground Truth Display */
     .selected-q-block {
-        margin-top: 0.6rem;
-        margin-bottom: 1rem;
+        margin-top: 0.5rem;
+        margin-bottom: 0.9rem;
     }
     .selected-q-text {
         color: #cf3a85;
         font-weight: 700;
         font-size: 1.15rem;
         line-height: 1.45;
-        margin-bottom: 0.45rem;
+        margin-bottom: 0.4rem;
     }
     .ground-truth-text {
         color: #FFFFFF;
@@ -286,8 +310,8 @@ st.markdown(
         text-align: center;
         color: #808080;
         font-size: 0.9rem;
-        margin-top: 2.5rem;
-        padding-top: 1rem;
+        margin-top: 2rem;
+        padding-top: 0.85rem;
         border-top: 1px solid #921051;
     }
     </style>
@@ -460,10 +484,10 @@ def render_result_card(title: str, mode_key: str, res: dict, question: str, grou
 # --- HERO HEADER WITH LOGO ---
 logo_path = os.path.join(os.path.dirname(__file__), "voltedge_logo.png")
 
-col_logo, col_title = st.columns([1, 5], vertical_alignment="center")
+col_logo, col_title = st.columns([1, 6], vertical_alignment="center")
 with col_logo:
     if os.path.exists(logo_path):
-        st.image(logo_path, width=120)
+        st.image(logo_path, width=105)
 with col_title:
     st.markdown(
         '<div class="hero-title">VoltEdge Supply-Chain Ripple-Effect Analyzer</div>',
@@ -474,19 +498,22 @@ with col_title:
         unsafe_allow_html=True,
     )
 
-st.divider()
+st.markdown('<hr class="tight-divider">', unsafe_allow_html=True)
 
 # --- STATE MANAGEMENT ---
 if "run_active" not in st.session_state:
     st.session_state.run_active = False
 
+
 def reset_run():
     """Clear active results whenever a dropdown changes or Stop and Reset is clicked."""
     st.session_state.run_active = False
 
+
 def trigger_run():
     """Only run the pipeline when Run Analysis is explicitly clicked."""
     st.session_state.run_active = True
+
 
 # --- MAIN CONTROLS ---
 st.markdown(
@@ -586,15 +613,21 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- ACTION BUTTONS ---
-btn_col1, btn_col2, _ = st.columns([1.4, 1.1, 3.5])
+# --- ACTION BUTTONS + LIVE STATUS ---
+btn_col1, btn_col2, status_col = st.columns([1.3, 1.1, 3.6])
 with btn_col1:
     st.button("⚡ Run Analysis", type="primary", on_click=trigger_run)
 with btn_col2:
     st.button("⏹ Stop and Reset", type="secondary", on_click=reset_run)
+with status_col:
+    status_placeholder = st.empty()
 
 # --- EXECUTION ---
 if st.session_state.run_active:
+    status_placeholder.markdown(
+        '<div class="running-status">⏳ Running Analysis...</div>',
+        unsafe_allow_html=True,
+    )
     if mode == "Compare All 3 Side-by-Side":
         c1, c2, c3 = st.columns(3)
         with c1:
@@ -619,6 +652,8 @@ if st.session_state.run_active:
         with st.spinner(f"Running {mode}..."):
             res = run_cached_query(mode_key, q_text)
         render_result_card(mode, mode_key, res, q_text, gt_text)
+
+    status_placeholder.empty()
 
 # --- FOOTER ---
 st.markdown(

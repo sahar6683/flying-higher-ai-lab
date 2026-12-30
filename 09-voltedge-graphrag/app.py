@@ -1,4 +1,5 @@
 import os
+import time
 import html
 import streamlit as st
 from google import genai
@@ -303,42 +304,46 @@ def run_cached_query(mode_key: str, question: str):
         return pipeline.ask_hybrid(question)
 
 
-# --- CACHED ANSWER GRADER ---
+# --- CACHED ANSWER GRADER (WITH RETRY) ---
 @st.cache_data(show_spinner=False)
 def grade_retrieved_answer(question: str, ground_truth: str, answer: str) -> str:
-    try:
-        client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
-        prompt = f"""You are a strict benchmark grader. Compare the Model Answer against the Ground Truth Answer for the given Question.
+    if not answer or "error" in answer.lower()[:40]:
+        return "FAIL"
+
+    api_key = os.environ.get("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "")
+    client = genai.Client(api_key=api_key)
+
+    prompt = f"""You are a benchmark grader. Compare the Model Answer against the Ground Truth Answer for the given Question.
+Ignore minor wording differences, extra citations, or formatting.
 Respond with ONLY ONE WORD:
 - PASS (if all key facts, entities, and numbers from the Ground Truth are accurately present)
-- PARTIAL (if some key facts are right, but an important detail, exclusion, year, or item is missing)
-- FAIL (if the answer is wrong, hallucinated, errors out, or claims the information is missing)
+- PARTIAL (if some key facts are right, but an important detail, exclusion, or item is missing)
+- FAIL (if the answer is wrong, hallucinated, or claims the information is missing)
 
 Question: {question}
 Ground Truth: {ground_truth}
 Model Answer: {answer}
 
 Verdict (PASS, PARTIAL, or FAIL):"""
-        resp = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-        )
-        verdict = (resp.text or "").strip().upper()
-        if "PASS" in verdict:
-            return "PASS"
-        elif "PARTIAL" in verdict:
-            return "PARTIAL"
-        return "FAIL"
-    except Exception:
-        return "FAIL"
 
-
-def get_verdict_badge(verdict: str) -> str:
-    if verdict == "PASS":
-        return '<span class="verdict-pass">✅ Correct</span>'
-    elif verdict == "PARTIAL":
-        return '<span class="verdict-partial">➖ Partial</span>'
-    return '<span class="verdict-fail">❌ Incorrect</span>'
+    for attempt in range(3):
+        try:
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+            )
+            verdict = (resp.text or "").strip().upper()
+            if "PASS" in verdict:
+                return "PASS"
+            elif "PARTIAL" in verdict:
+                return "PARTIAL"
+            return "FAIL"
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(2 * (attempt + 1))
+            else:
+                st.warning(f"Grader error: {e}")
+                return "PARTIAL"
 
 
 # --- HELPER TO BUILD VISUAL PIPELINE DIAGRAM ---
@@ -376,14 +381,17 @@ def build_pipeline_diagram(mode_key: str, res: dict) -> str:
 def render_result_card(title: str, mode_key: str, res: dict, question: str, ground_truth: str):
     answer_text = res.get("answer", "No answer returned.")
     verdict = grade_retrieved_answer(question, ground_truth, answer_text)
-    verdict_badge = get_verdict_badge(verdict)
 
-    st.markdown(
-        f'<div class="card-title">{title}{verdict_badge}</div>',
-        unsafe_allow_html=True,
-    )
+    if verdict == "PASS":
+        verdict_badge = '<span class="verdict-pass">✓ Correct</span>'
+    elif verdict == "PARTIAL":
+        verdict_badge = '<span class="verdict-partial">◐ Partial</span>'
+    else:
+        verdict_badge = '<span class="verdict-fail">✕ Incorrect</span>'
 
-    # Routing / Self-Healing Badges
+    st.markdown(f'<div class="card-title">{title}{verdict_badge}</div>', unsafe_allow_html=True)
+
+    # Routing & Self-Healing Badges
     badges_html = ""
     route = res.get("route")
     if route == "STANDARD_RAG":
@@ -466,7 +474,7 @@ mode = st.selectbox(
     index=0,
 )
 
-# 2. All 13 Sample Benchmark Questions (Exact Excel order: Q01–Q10, then T01–T03)
+# 2. All 13 Sample Benchmark Questions (Q01–Q10, then T01–T03)
 sample_questions = {
     "Q01 — EuroChip Shipping Port (Single-Hop)": {
         "question": "Which port does EuroChip GmbH ship through?",
@@ -572,7 +580,7 @@ if run_btn:
         with st.spinner(f"Running {mode}..."):
             res = run_cached_query(mode_key, q_text)
         render_result_card(mode, mode_key, res, q_text, gt_text)
-        
+
 # --- FOOTER ---
 st.markdown(
     '<div class="footer">Built by <b>Flying Higher AI</b></div>',

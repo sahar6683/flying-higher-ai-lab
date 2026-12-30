@@ -454,14 +454,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 1. Pipeline Mode Dropdown (Exact requested order)
+# 1. Pipeline Mode Dropdown
 mode = st.selectbox(
     "Select Pipeline Mode",
     [
-        "Standard RAG",
-        "GraphRAG",
-        "Hybrid RAG",
-        "Compare All 3",
+        "Standard RAG (Vector + Keyword)",
+        "GraphRAG (Neo4j + Self-Healing)",
+        "Hybrid RAG (Router + Self-Healing)",
+        "Compare All 3 Side-by-Side",
     ],
     index=0,
 )
@@ -548,7 +548,7 @@ run_btn = st.button("⚡ Run Analysis", type="primary")
 
 # --- EXECUTION ---
 if run_btn:
-    if mode == "Compare All 3":
+    if mode == "Compare All 3 Side-by-Side":
         c1, c2, c3 = st.columns(3)
         with c1:
             with st.spinner("Running Standard RAG..."):
@@ -563,10 +563,16 @@ if run_btn:
                 res_hyb = run_cached_query("Hybrid RAG", q_text)
             render_result_card("Hybrid RAG", "Hybrid RAG", res_hyb, q_text, gt_text)
     else:
+        key_map = {
+            "Standard RAG (Vector + Keyword)": "Standard RAG",
+            "GraphRAG (Neo4j + Self-Healing)": "GraphRAG",
+            "Hybrid RAG (Router + Self-Healing)": "Hybrid RAG",
+        }
+        mode_key = key_map[mode]
         with st.spinner(f"Running {mode}..."):
-            res = run_cached_query(mode, q_text)
-        render_result_card(mode, mode, res, q_text, gt_text)
-
+            res = run_cached_query(mode_key, q_text)
+        render_result_card(mode, mode_key, res, q_text, gt_text)
+        
 # --- FOOTER ---
 st.markdown(
     '<div class="footer">Built by <b>Flying Higher AI</b></div>',

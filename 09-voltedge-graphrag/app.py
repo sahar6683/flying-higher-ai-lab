@@ -329,7 +329,7 @@ Verdict (PASS, PARTIAL, or FAIL):"""
     for attempt in range(3):
         try:
             resp = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 contents=prompt,
             )
             verdict = (resp.text or "").strip().upper()

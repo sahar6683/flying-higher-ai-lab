@@ -552,10 +552,16 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-run_btn = st.button("⚡ Run Analysis", type="primary")
+if "run_active" not in st.session_state:
+    st.session_state.run_active = False
+
+def trigger_run():
+    st.session_state.run_active = True
+
+st.button("⚡ Run Analysis", type="primary", on_click=trigger_run)
 
 # --- EXECUTION ---
-if run_btn:
+if st.session_state.run_active:
     if mode == "Compare All 3 Side-by-Side":
         c1, c2, c3 = st.columns(3)
         with c1:

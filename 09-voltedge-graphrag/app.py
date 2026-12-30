@@ -38,7 +38,7 @@ st.markdown(
         color: #FFFFFF;
     }
 
-    /* Hero Title (#5: Solid Main Focus Pink, no gradient) */
+    /* Hero Title (Solid Main Focus Pink, no gradient) */
     .hero-title {
         font-size: 2.2rem;
         font-weight: 800;
@@ -47,7 +47,7 @@ st.markdown(
         line-height: 1.2;
     }
 
-    /* Hero Subtitle (#6: White, bold, slightly bigger) */
+    /* Hero Subtitle (White, bold, slightly bigger) */
     .hero-sub {
         color: #FFFFFF;
         font-weight: 700;
@@ -55,7 +55,7 @@ st.markdown(
         margin-bottom: 0.8rem;
     }
 
-    /* Main Question Section Label (#4: Bigger, white, bold) */
+    /* Main Question Section Label (Bigger, white, bold) */
     .section-label {
         font-size: 1.3rem;
         font-weight: 700;
@@ -65,21 +65,34 @@ st.markdown(
     }
 
     /* Make selectbox labels white & readable */
-    div[data-testid="stSelectbox"] label,
-    div[data-testid="stTextArea"] label {
+    div[data-testid="stSelectbox"] label {
         color: #FFFFFF !important;
         font-weight: 600 !important;
         font-size: 0.98rem !important;
     }
 
-    /* Fix Text Area (#3: Dark readable text inside white box) */
-    div[data-testid="stTextArea"] textarea {
-        background-color: #FFFFFF !important;
-        color: #0a0813 !important;
-        -webkit-text-fill-color: #0a0813 !important;
-        font-size: 1rem !important;
-        font-weight: 500 !important;
-        border-radius: 8px !important;
+    /* Selected Question & Ground Truth Display (#1) */
+    .selected-q-block {
+        margin-top: 0.6rem;
+        margin-bottom: 1rem;
+    }
+    .selected-q-text {
+        color: #cf3a85;
+        font-weight: 700;
+        font-size: 1.15rem;
+        line-height: 1.45;
+        margin-bottom: 0.45rem;
+    }
+    .ground-truth-text {
+        color: #FFFFFF;
+        font-weight: 700;
+        font-size: 1rem;
+        line-height: 1.45;
+    }
+    .ground-truth-label {
+        color: #808080;
+        font-weight: 600;
+        margin-right: 6px;
     }
 
     /* Badges */
@@ -120,23 +133,37 @@ st.markdown(
         margin-bottom: 8px;
     }
 
-    /* Result Card */
-    .card-box {
-        background-color: #141024;
-        border: 1px solid #921051;
-        border-radius: 12px;
-        padding: 1.2rem;
-        margin-top: 1rem;
-        margin-bottom: 1rem;
-    }
+    /* Result Title (#5: Bigger, no blue 1-2-3 icons) */
     .card-title {
-        font-size: 1.1rem;
-        font-weight: 700;
+        font-size: 1.45rem;
+        font-weight: 800;
         color: #cf3a85;
+        margin-top: 0.75rem;
         margin-bottom: 0.5rem;
     }
 
-    /* Retrieved Sources Box (#8: Dark text when opened) */
+    /* Fix Expander Header Visibility When Opened or Hovered (#3 & #4) */
+    div[data-testid="stExpander"] {
+        background-color: #141024 !important;
+        border: 1px solid #921051 !important;
+        border-radius: 8px !important;
+        margin-bottom: 0.6rem !important;
+    }
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] summary:hover,
+    div[data-testid="stExpander"] details[open] > summary {
+        background-color: #141024 !important;
+        color: #FFFFFF !important;
+    }
+    div[data-testid="stExpander"] summary p,
+    div[data-testid="stExpander"] summary span,
+    div[data-testid="stExpander"] summary svg {
+        color: #FFFFFF !important;
+        fill: #FFFFFF !important;
+        font-weight: 600 !important;
+    }
+
+    /* Retrieved Sources Box (Dark text on light card) */
     .source-box {
         background-color: #FFFFFF;
         color: #0a0813;
@@ -195,7 +222,7 @@ st.markdown(
         font-size: 1rem;
     }
 
-    /* Footer (#7: Clean, Built by Flying Higher AI only) */
+    /* Footer */
     .footer {
         text-align: center;
         color: #808080;
@@ -226,7 +253,7 @@ def load_pipeline():
 pipeline = load_pipeline()
 
 
-# --- CACHED QUERY EXECUTION (Fixed Hybrid RAG method name) ---
+# --- CACHED QUERY EXECUTION ---
 @st.cache_data(show_spinner=False)
 def run_cached_query(mode_key: str, question: str):
     if mode_key == "Standard RAG":
@@ -242,10 +269,10 @@ def build_pipeline_diagram(mode_key: str, res: dict) -> str:
     route = res.get("route")
     repairs = res.get("repairs", 0) or 0
 
-    steps = [('<div class="pipe-node">User Question</div>', False)]
+    steps = ['<div class="pipe-node">User Question</div>']
 
     if mode_key == "Hybrid RAG":
-        steps.append(('<div class="pipe-node-active">Query Router (Gemini)</div>', False))
+        steps.append('<div class="pipe-node-active">Query Router (Gemini)</div>')
         active_branch = "STANDARD_RAG" if route == "STANDARD_RAG" else "GRAPHRAG"
     elif mode_key == "Standard RAG":
         active_branch = "STANDARD_RAG"
@@ -253,25 +280,23 @@ def build_pipeline_diagram(mode_key: str, res: dict) -> str:
         active_branch = "GRAPHRAG"
 
     if active_branch == "STANDARD_RAG":
-        steps.append(('<div class="pipe-node-active">FAISS (Vector) + BM25 (Keyword)</div>', False))
-        steps.append(('<div class="pipe-node-active">RRF Fusion & Cross-Encoder Reranker</div>', False))
+        steps.append('<div class="pipe-node-active">FAISS (Vector) + BM25 (Keyword)</div>')
+        steps.append('<div class="pipe-node-active">RRF Fusion & Cross-Encoder Reranker</div>')
     else:
-        steps.append(('<div class="pipe-node-active">Text-to-Cypher (Gemini)</div>', False))
+        steps.append('<div class="pipe-node-active">Text-to-Cypher (Gemini)</div>')
         if repairs > 0:
-            steps.append((f'<div class="pipe-node-heal">Self-Healing Loop ({repairs}x Repaired)</div>', False))
-        steps.append(('<div class="pipe-node-active">Neo4j Knowledge Graph</div>', False))
+            steps.append(f'<div class="pipe-node-heal">Self-Healing Loop ({repairs}x Repaired)</div>')
+        steps.append('<div class="pipe-node-active">Neo4j Knowledge Graph</div>')
 
-    steps.append(('<div class="pipe-node">Gemini Answer Synthesis</div>', False))
-    steps.append(('<div class="pipe-node-active">Final Answer</div>', False))
+    steps.append('<div class="pipe-node">Gemini Answer Synthesis</div>')
+    steps.append('<div class="pipe-node-active">Final Answer</div>')
 
     arrow = '<span class="pipe-arrow">→</span>'
-    diagram_html = f'<div class="pipe-container">{arrow.join(s[0] for s in steps)}</div>'
-    return diagram_html
+    return f'<div class="pipe-container">{arrow.join(steps)}</div>'
 
 
-# --- HELPER TO RENDER RESULT CARDS ---
+# --- HELPER TO RENDER RESULT CARDS (Removed empty rounded rectangle #2) ---
 def render_result_card(title: str, mode_key: str, res: dict):
-    st.markdown('<div class="card-box">', unsafe_allow_html=True)
     st.markdown(f'<div class="card-title">{title}</div>', unsafe_allow_html=True)
 
     # Badges
@@ -301,7 +326,7 @@ def render_result_card(title: str, mode_key: str, res: dict):
         with st.expander("View Generated Cypher Query"):
             st.code(res["cypher"], language="cypher")
 
-    # Collapsible 3: Retrieved Sources (#8: Dark text on light card)
+    # Collapsible 3: Retrieved Sources
     if res.get("sources"):
         with st.expander("View Retrieved Sources"):
             for idx, src in enumerate(res["sources"], start=1):
@@ -318,8 +343,6 @@ def render_result_card(title: str, mode_key: str, res: dict):
                         f'<div class="source-box"><strong>{idx}.</strong> {html.escape(str(src))}</div>',
                         unsafe_allow_html=True,
                     )
-
-    st.markdown("</div>", unsafe_allow_html=True)
 
 
 # --- HERO HEADER WITH LOGO ---
@@ -341,7 +364,7 @@ with col_title:
 
 st.divider()
 
-# --- MAIN CONTROLS (No Sidebar) ---
+# --- MAIN CONTROLS ---
 st.markdown(
     '<div class="section-label">Ask a supply-chain question about VoltEdge Electronics:</div>',
     unsafe_allow_html=True,
@@ -359,13 +382,28 @@ mode = st.selectbox(
     index=0,
 )
 
-# 2. Sample Benchmark Questions Dropdown (above textbox, no Custom option)
+# 2. Sample Benchmark Questions Dropdown + Ground Truth
 sample_questions = {
-    "Multi-Hop Trap 1 (Rotterdam Strike)": "If a labor strike shuts down the Port of Rotterdam, which VIP clients with Q3 deadlines are at risk and what is the total revenue at risk?",
-    "Multi-Hop Trap 2 (Shenzhen Bankruptcy)": "If Shenzhen MicroTech goes bankrupt, which components are affected, do they have backup suppliers, and which products are impacted?",
-    "Multi-Hop Trap 3 (Highest-Risk Component)": "Which single component creates the highest total revenue at risk across all active orders, and what is that dollar amount?",
-    "Single-Hop Factual (Backup Supplier)": "Who is the backup supplier for the Li-Ion Battery Pack?",
-    "Single-Hop Factual (VaultLock X)": "Does the VaultLock X require a battery?",
+    "Multi-Hop Trap 1 (Rotterdam Strike)": {
+        "question": "If a labor strike shuts down the Port of Rotterdam, which VIP clients with Q3 deadlines are at risk and what is the total revenue at risk?",
+        "ground_truth": "HomeGuard Inc. ($1,200,000) and SafeLiving Corp ($850,000) — Total VIP Q3 revenue at risk: $2,050,000 (RetailMart is excluded: Standard Client, Q4 2026).",
+    },
+    "Multi-Hop Trap 2 (Shenzhen Bankruptcy)": {
+        "question": "If Shenzhen MicroTech goes bankrupt, which components are affected, do they have backup suppliers, and which products are impacted?",
+        "ground_truth": "Wi-Fi 6 Module (no backup) halts ThermoSense Ultra & HubCore Mini; Li-Ion Battery Pack (backup: KoreaVolt Ltd) mitigates Smart Camera Pro; VaultLock X is unaffected.",
+    },
+    "Multi-Hop Trap 3 (Highest-Risk Component)": {
+        "question": "Which single component creates the highest total revenue at risk across all active orders, and what is that dollar amount?",
+        "ground_truth": "X-90 Optical Sensor — $2,450,000 across Smart Camera Pro ($1,200,000 + $400,000) and VaultLock X ($850,000).",
+    },
+    "Single-Hop Factual (Backup Supplier)": {
+        "question": "Who is the backup supplier for the Li-Ion Battery Pack?",
+        "ground_truth": "KoreaVolt Ltd.",
+    },
+    "Single-Hop Factual (VaultLock X)": {
+        "question": "Does the VaultLock X require a battery?",
+        "ground_truth": "No. VaultLock X is hardwired and does not require a battery.",
+    },
 }
 
 selected_sample = st.selectbox(
@@ -374,33 +412,40 @@ selected_sample = st.selectbox(
     index=0,
 )
 
-# 3. Question Text Box (auto-populates with selected question, dark readable text)
-q_text = st.text_area(
-    "Selected Question",
-    value=sample_questions[selected_sample],
-    key=f"question_box_{selected_sample}",
-    height=90,
-    label_visibility="collapsed",
+q_text = sample_questions[selected_sample]["question"]
+gt_text = sample_questions[selected_sample]["ground_truth"]
+
+# Display Selected Question (Bold Pink) + Ground Truth (Bold White)
+st.markdown(
+    f"""
+    <div class="selected-q-block">
+        <div class="selected-q-text">{html.escape(q_text)}</div>
+        <div class="ground-truth-text">
+            <span class="ground-truth-label">Ground Truth:</span>{html.escape(gt_text)}
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 run_btn = st.button("⚡ Run Analysis", type="primary")
 
 # --- EXECUTION ---
-if run_btn and q_text.strip():
+if run_btn:
     if mode == "Compare All 3 Side-by-Side":
         c1, c2, c3 = st.columns(3)
         with c1:
             with st.spinner("Running Standard RAG..."):
                 res_std = run_cached_query("Standard RAG", q_text)
-            render_result_card("1️⃣ Standard RAG", "Standard RAG", res_std)
+            render_result_card("Standard RAG", "Standard RAG", res_std)
         with c2:
             with st.spinner("Running GraphRAG..."):
                 res_graph = run_cached_query("GraphRAG", q_text)
-            render_result_card("2️⃣ GraphRAG", "GraphRAG", res_graph)
+            render_result_card("GraphRAG", "GraphRAG", res_graph)
         with c3:
             with st.spinner("Running Hybrid RAG..."):
                 res_hyb = run_cached_query("Hybrid RAG", q_text)
-            render_result_card("3️⃣ Hybrid RAG", "Hybrid RAG", res_hyb)
+            render_result_card("Hybrid RAG", "Hybrid RAG", res_hyb)
     else:
         key_map = {
             "Standard RAG (Vector + Keyword)": "Standard RAG",
@@ -411,8 +456,6 @@ if run_btn and q_text.strip():
         with st.spinner(f"Running {mode}..."):
             res = run_cached_query(mode_key, q_text)
         render_result_card(mode, mode_key, res)
-elif run_btn:
-    st.warning("Please select or enter a question first.")
 
 # --- FOOTER ---
 st.markdown(

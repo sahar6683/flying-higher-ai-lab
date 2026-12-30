@@ -64,28 +64,20 @@ Rules:
 - All (:Order) nodes in the database are active orders. Do NOT filter by status.
 - ONLY include (:Port), (:Shipment), or (:Supplier) in your MATCH if the question specifically mentions a port, shipment, or supplier.
 - When the question mentions a Port, trace via:
-  (:Port)<-[:ROUTES_THROUGH]-(:Shipment)-[:FROM_SUPPLIER]->(:Supplier)-[:SUPPLIES]->(:Component)<-[:REQUIRES]-(:Product)<-[:INCLUDES]-(:Order)<-[:PLACED]-(:Client)
-- Use case-insensitive CONTAINS for port, supplier, component, or deadline matching (e.g., toLower(p.name) CONTAINS 'rotterdam').
+  (:Port)<-[:ROUTES_THROUGH]-(:Shipment)-[:FROM_SUPPLIER]->(:Supplier)-[:SUPPLIES]->(:Component)
+- Use case-insensitive CONTAINS for port names or deadlines (e.g., toLower(p.name) CONTAINS 'rotterdam', toUpper(o.deadline) CONTAINS 'Q3').
+- When summing order values (o.total_value), always deduplicate orders first (e.g., WITH ..., collect(DISTINCT o) AS orders) so an order with multiple products is never double-counted.
 
 CRITICAL QUERY PATTERNS (follow these when applicable):
-1. **Included vs. Excluded clients/orders** (e.g., "which VIP Q3 clients are at risk, who is excluded, and what is total VIP Q3 revenue"):
-   - Do NOT filter out non-VIP or non-Q3 orders in the WHERE clause, otherwise excluded clients disappear!
-   - Instead, return ALL affected orders with `c.name AS client, c.tier AS tier, o.order_id AS order_id, o.total_value AS order_value, o.deadline AS deadline, collect(DISTINCT prod.name) AS delayed_products` so both included and excluded clients are visible.
-2. **Halted vs. Mitigated vs. Unaffected products for a Supplier**:
-   - Start from `MATCH (prod:Product)` so products with NO link to that supplier are still returned!
-   - Use `OPTIONAL MATCH (prod)-[:REQUIRES]->(comp:Component)<-[r:SUPPLIES]-(s:Supplier)` where `toLower(s.name) CONTAINS '...'` and `OPTIONAL MATCH (comp)<-[b:SUPPLIES {role: 'backup'}]-(backup:Supplier)` to return `prod.name, collect(DISTINCT comp.name) AS affected_components, collect(DISTINCT backup.name) AS backup_suppliers`.
-3. **Highest-Risk Component / Revenue Aggregation across products**:
-   - Group ONLY by `comp.name` (NEVER include `prod.name` as a separate grouping key).
-   - Collect products and deduplicated orders per component, then sum `o.total_value` with `REDUCE`:
-     ```
-     MATCH (comp:Component)<-[:REQUIRES]-(prod:Product)<-[:INCLUDES]-(o:Order)
-     WHERE NOT toLower(comp.name) CONTAINS 'weatherproof casing'
-     WITH comp.name AS component, collect(DISTINCT prod.name) AS products, collect(DISTINCT o) AS orders
-     WITH component, products, [ord IN orders | {order_id: ord.order_id, value: ord.total_value}] AS order_details,
-          REDUCE(total = 0, ord IN orders | total + ord.total_value) AS total_revenue_at_risk
-     RETURN component, products, order_details, total_revenue_at_risk
-     ORDER BY total_revenue_at_risk DESC
-     ```
+1. Excluded / filtered clients (e.g., "which VIP Q3 clients are at risk (with values), who is excluded"):
+   - Do NOT filter out non-VIP or non-Q3 clients in the WHERE clause.
+   - Instead, return ALL clients who ordered the affected products along with their client name, tier, order_id, deadline, total_value, and affected product names so both included and excluded clients are visible in the results.
+2. Unaffected products / backup suppliers (e.g., "if Supplier X becomes unavailable... which product is unaffected"):
+   - Start with `MATCH (p:Product)` and use `OPTIONAL MATCH` to find components from that supplier and any backup supplier (`role = 'backup'`).
+   - That way, products with NO components from that supplier still appear in the results as unaffected.
+3. Highest-risk single component across all products:
+   - Group ONLY by component (`c.name`), NOT by `(c.name, p.name)`.
+   - Collect the distinct product names (`collect(DISTINCT p.name) AS products`) and deduplicate orders (`collect(DISTINCT o) AS orders`) before summing `o.total_value`.
 
 Question: __QUESTION__
 """

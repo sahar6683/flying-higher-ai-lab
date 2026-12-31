@@ -113,7 +113,7 @@ __CONTEXT__
 GRAPHRAG_ANSWER_PROMPT = """
 You are a supply-chain analyst for VoltEdge Electronics.
 Answer the user's question clearly and concisely using ONLY the Neo4j query results below.
-Include exact names, individual order values, dollar totals (formatted like $2,050,000), and clearly distinguish included vs. excluded clients or halted vs. mitigated vs. unaffected products when asked.
+Include exact names, dollar amounts (formatted like $2,050,000), and any relevant caveats.
 
 Question: __QUESTION__
 Cypher Query Used:
@@ -266,7 +266,7 @@ class VoltEdgeRAGPipeline:
         cypher = _clean_cypher(self._call_gemini(prompt))
         repair_log: List[Dict[str, str]] = []
 
-                for attempt in range(max_repairs + 1):
+        for attempt in range(max_repairs + 1):
             try:
                 with self.driver.session() as session:
                     records = [dict(r) for r in session.run(cypher)]
@@ -317,6 +317,7 @@ class VoltEdgeRAGPipeline:
                         "repairs": len(repair_log),
                         "repair_log": repair_log,
                     }
+
     # --- 3. HYBRID QUERY ROUTER ---
     def route_query(self, question: str) -> str:
         raw = self._call_gemini(ROUTER_PROMPT.replace("__QUESTION__", question)).upper()

@@ -76,6 +76,7 @@ CRITICAL QUERY PATTERNS (follow these when applicable):
    - Start with `MATCH (p:Product)` and use `OPTIONAL MATCH` to find components from that supplier and any backup supplier (`role = 'backup'`).
    - That way, products with NO components from that supplier still appear in the results as unaffected.
 3. Highest-risk single component across all products:
+   - Use the exact path: MATCH (o:Order)-[:INCLUDES]->(p:Product)-[:REQUIRES]->(c:Component)
    - Group ONLY by component (`c.name`), NOT by `(c.name, p.name)`.
    - Collect the distinct product names (`collect(DISTINCT p.name) AS products`) and deduplicate orders (`collect(DISTINCT o) AS orders`) before summing `o.total_value`.
 
@@ -265,10 +266,16 @@ class VoltEdgeRAGPipeline:
         cypher = _clean_cypher(self._call_gemini(prompt))
         repair_log: List[Dict[str, str]] = []
 
-        for attempt in range(max_repairs + 1):
+                for attempt in range(max_repairs + 1):
             try:
                 with self.driver.session() as session:
                     records = [dict(r) for r in session.run(cypher)]
+
+                if not records and attempt < max_repairs:
+                    raise ValueError(
+                        "Query returned 0 rows. Double-check relationship directions "
+                        "and property filters against the schema."
+                    )
 
                 ans_prompt = (
                     GRAPHRAG_ANSWER_PROMPT.replace("__QUESTION__", question)
@@ -310,7 +317,6 @@ class VoltEdgeRAGPipeline:
                         "repairs": len(repair_log),
                         "repair_log": repair_log,
                     }
-
     # --- 3. HYBRID QUERY ROUTER ---
     def route_query(self, question: str) -> str:
         raw = self._call_gemini(ROUTER_PROMPT.replace("__QUESTION__", question)).upper()
